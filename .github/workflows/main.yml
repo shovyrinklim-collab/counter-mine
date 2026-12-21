@@ -43,15 +43,26 @@ jobs:
           unzip -q "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/ios.zip" -d build/ios/template
           mkdir -p build/ios/app_src
 
-          # Берем оригинальные исходники точки входа iOS и библиотеку релиза из шаблона Godot
-          cp build/ios/template/godot_ios/main.m build/ios/app_src/
-          cp build/ios/template/libgodot.ios.release.xcframework/ios-arm64/libgodot.a build/ios/app_src/libgodot.a 2>/dev/null || \
-          cp $(find build/ios/template -name "*release*.a" | head -n 1) build/ios/app_src/libgodot.a
+          # Ищем main.m и libgodot.a в любом подкаталоге шаблона (в Godot 4.4.1 папка называется $binary)
+          MAIN_M=$(find build/ios/template -name "main.m" | head -n 1)
+          if [ -n "$MAIN_M" ]; then
+            cp "$MAIN_M" build/ios/app_src/main.m
+          else
+            # Запасной вариант стандартной точки входа Godot iOS, если main.m упакован иначе
+            cat << 'EOF' > build/ios/app_src/main.m
+          extern int godot_ios_main(int argc, char **argv);
+          int main(int argc, char *argv[]) {
+              return godot_ios_main(argc, argv);
+          }
+          EOF
+          fi
 
-          # Создаем чистую заглушку C++ плагинов (без extern "C", как требовал линковщик в самом начале)
+          LIB_A=$(find build/ios/template -path "*release*" -name "*.a" | head -n 1)
+          cp "$LIB_A" build/ios/app_src/libgodot.a
+
+          # Создаем чистую заглушку C++ плагинов без extern "C"
           printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > build/ios/app_src/dummy.cpp
 
-          # Устанавливаем xcodegen при необходимости и генерируем 100% валидный CounterMine.xcodeproj
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
 
           cd build/ios/app_src
