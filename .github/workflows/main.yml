@@ -78,8 +78,7 @@ jobs:
             SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
             LIB_A=$(find build/ios_tpl -path "*ios-arm64/*.a" -o -name "libgodot.ios.release.a" | head -n 1)
             MAIN_MM=$(find build/ios_tpl -name "main.mm" -o -name "main.m" | head -n 1)
-            clang++ -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=13.0 \
-              -Wl,-no_adhoc_codesign \
+            clang++ -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 \
               -ObjC -all_load "$MAIN_MM" "$LIB_A" \
               -framework Foundation -framework UIKit -framework CoreGraphics \
               -framework QuartzCore -framework OpenGLES -framework Metal \
@@ -94,7 +93,6 @@ jobs:
           fi
 
           chmod +x build/Payload/CounterMine.app/CounterMine
-          codesign --remove-signature build/Payload/CounterMine.app/CounterMine || true
 
           python3 -c 'import zlib,struct; w=h=120; raw=b"\x00"+b"\x22\x55\xaa"*w; data=raw*h; png=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sIIBBBBB",13,b"IHDR",w,h,8,2,0,0,0)+struct.pack(">I",zlib.crc32(b"IHDR"+struct.pack(">IIBBBBB",w,h,8,2,0,0,0))&0xffffffff)+struct.pack(">I4s",len(zlib.compress(data)),b"IDAT")+zlib.compress(data)+struct.pack(">I",zlib.crc32(b"IDAT"+zlib.compress(data))&0xffffffff)+b"\x00\x00\x00\x00IEND\xaeB`\x82"; open("build/Payload/CounterMine.app/AppIcon60x60@2x.png","wb").write(png)'
 
@@ -114,8 +112,11 @@ jobs:
               "CFBundleShortVersionString": "1.0",
               "CFBundleVersion": "1",
               "CFBundleIconFiles": ["AppIcon60x60@2x.png"],
+              "CFBundleSupportedPlatforms": ["iPhoneOS"],
+              "DTPlatformName": "iphoneos",
+              "DTSDKName": "iphoneos18.0",
               "LSRequiresIPhoneOS": True,
-              "MinimumOSVersion": "13.0",
+              "MinimumOSVersion": "14.0",
               "UIDeviceFamily": [1, 2],
               "UIRequiredDeviceCapabilities": ["arm64"],
               "UISupportedInterfaceOrientations": [
@@ -125,7 +126,7 @@ jobs:
           }
 
           with open("build/Payload/CounterMine.app/Info.plist", "wb") as f:
-              plistlib.dump(plist, f)
+              plistlib.dump(plist, f, fmt=plistlib.FMT_XML)
           PY
 
           cd build && zip -qr CounterMine.ipa Payload
