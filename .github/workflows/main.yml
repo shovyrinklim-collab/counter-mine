@@ -40,28 +40,58 @@ jobs:
 
       - name: Assemble Xcode Project and Build Unsigned IPA
         run: |
-          # Распаковываем официальный Xcode-шаблон iOS из экспорт-шаблонов Godot
           unzip -q "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/ios.zip" -d build/ios/template
-
-          # Копируем статическую библиотеку релиза Godot и ваш .pck в проект
           cd build/ios/template
+
+          # Копируем статическую библиотеку релиза Godot
           cp libgodot.ios.release.xcframework/ios-arm64/libgodot.a godot_ios.a 2>/dev/null || \
           cp $(find . -name "*release*.a" | head -n 1) godot_ios.a
 
-          # Переименовываем шаблон под CounterMine
-          PROJ=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
-          SCHEME=$(basename "$PROJ" .xcodeproj)
+          # Переименовываем папки и файлы шаблона godot_ios -> CounterMine
+          mv godot_ios CounterMine 2>/dev/null || true
+          mv godot_ios.xcodeproj CounterMine.xcodeproj 2>/dev/null || true
+          mv CounterMine/godot_ios-Info.plist CounterMine/CounterMine-Info.plist 2>/dev/null || true
 
-          # Подменяем имя и Bundle ID в Info.plist
-          PLIST=$(find . -name "*Info.plist" | head -n 1)
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName CounterMine" "$PLIST" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleName CounterMine" "$PLIST" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.countermine.game" "$PLIST" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $SCHEME" "$PLIST" 2>/dev/null || true
+          # Заменяем шаблонные переменные Godot внутри project.pbxproj, схем и Info.plist
+          find . -type f \( -name "*.pbxproj" -o -name "*.xcscheme" -o -name "*.plist" -o -name "*.storyboard" -o -name "*.xcworkspacedata" \) -exec sed -i '' \
+            -e 's/\$binary/CounterMine/g' \
+            -e 's/\$name/CounterMine/g' \
+            -e 's/godot_ios/CounterMine/g' \
+            -e 's/\$bundle_identifier/com.countermine.game/g' \
+            -e 's/\$short_version/1.0/g' \
+            -e 's/\$version/1.0/g' \
+            -e 's/\$signature/CNTM/g' \
+            -e 's/\$min_version_arm64/13.0/g' \
+            -e 's/\$min_version/13.0/g' \
+            -e 's/\$targeted_device_family/1,2/g' \
+            -e 's/\$code_sign_identity_release//g' \
+            -e 's/\$code_sign_identity_debug//g' \
+            -e 's/\$team_id//g' \
+            -e 's/\$provisioning_profile_uuid_release//g' \
+            -e 's/\$provisioning_profile_uuid_debug//g' \
+            -e 's/\$pbx_embeded_bundles//g' \
+            -e 's/\$pbx_embeded_frameworks//g' \
+            -e 's/\$pbx_frameworks_build_phase//g' \
+            -e 's/\$pbx_frameworks_refs//g' \
+            -e 's/\$pbx_locale_file_reference//g' \
+            -e 's/\$pbx_locale_build_reference//g' \
+            -e 's/\$pbx_launch_screen_file_reference//g' \
+            -e 's/\$pbx_launch_screen_build_reference//g' \
+            -e 's/\$pbx_launch_screen_build_phase//g' \
+            -e 's/\$additional_pbx_files//g' \
+            -e 's/\$additional_pbx_frameworks_build//g' \
+            -e 's/\$additional_pbx_frameworks_refs//g' \
+            -e 's/\$additional_pbx_resources_build//g' \
+            -e 's/\$compiler_flags//g' \
+            -e 's/\$linker_flags//g' \
+            -e 's/\$default_build_config/Release/g' \
+            -e 's/\$valid_archs/arm64/g' \
+            -e 's/\$arch/arm64/g' \
+            {} +
 
           # Компилируем приложение без подписи
-          xcodebuild -project "$PROJ" \
-            -scheme "$SCHEME" \
+          xcodebuild -project CounterMine.xcodeproj \
+            -scheme CounterMine \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -70,11 +100,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CONFIGURATION_BUILD_DIR="$(pwd)/output"
 
-          APP=$(find output -maxdepth 1 -name "*.app" | head -n 1)
-          cp ../CounterMine.pck "$APP/$SCHEME.pck"
+          cp ../CounterMine.pck output/CounterMine.app/CounterMine.pck
 
           mkdir -p Payload
-          cp -r "$APP" Payload/CounterMine.app
+          cp -r output/CounterMine.app Payload/CounterMine.app
           zip -qr ../CounterMine.ipa Payload
 
       - name: Upload IPA Artifact
