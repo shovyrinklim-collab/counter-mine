@@ -1,0 +1,53 @@
+name: Build Free iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.3 and iOS Templates
+        run: |
+          curl -L -o godot.zip "https://github.com"
+          unzip -q godot.zip
+          mv Godot.app /Applications/Godot.app
+
+          TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.3.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          curl -L -o templates.tpz "https://github.com"
+          unzip -q templates.tpz -d templates_tmp
+          mv templates_tmp/templates/* "$TEMPLATE_DIR/"
+
+      - name: Export iOS Xcode Project
+        run: |
+          mkdir -p build/ios
+          /Applications/Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
+
+      - name: Build Unsigned CounterMine.ipa
+        run: |
+          xcodebuild -project build/ios/CounterMine.xcodeproj \
+            -scheme CounterMine \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/CounterMine.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+          mkdir -p build/Payload
+          cp -r build/CounterMine.xcarchive/Products/Applications/CounterMine.app build/Payload/
+          cd build && zip -qr CounterMine.ipa Payload
+
+      - name: Upload CounterMine IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CounterMine-iOS-IPA
+          path: build/CounterMine.ipa
