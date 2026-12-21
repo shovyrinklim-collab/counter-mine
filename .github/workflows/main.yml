@@ -40,7 +40,7 @@ jobs:
           if [ -d "$HOME/.local/share/godot/export_templates/4.4.1.stable" ] && [ "$(ls -A "$HOME/.local/share/godot/export_templates/4.4.1.stable")" ]; then
             cp -r "$HOME/.local/share/godot/export_templates/4.4.1.stable/"* "$TARGET_DIR/"
           else
-            curl -L -o templates.tpz https://github.com
+            curl -fL -o templates.tpz "https://github.com"
             unzip -q templates.tpz -d temp_templates
             cp -r temp_templates/templates/* "$TARGET_DIR/"
             rm -rf templates.tpz temp_templates
