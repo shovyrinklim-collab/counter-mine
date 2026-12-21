@@ -54,8 +54,7 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
           python3 -c 'import zlib,struct; w=h=1024; raw=b"\x00"+b"\x1e\x1e\x1e"*w; data=raw*h; png=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sIIBBBBB",13,b"IHDR",w,h,8,2,0,0,0)+struct.pack(">I",zlib.crc32(b"IHDR"+struct.pack(">IIBBBBB",w,h,8,2,0,0,0))&0xffffffff)+struct.pack(">I4s",len(zlib.compress(data)),b"IDAT")+zlib.compress(data)+struct.pack(">I",zlib.crc32(b"IDAT"+zlib.compress(data))&0xffffffff)+b"\x00\x00\x00\x00IEND\xaeB`\x82"; open("icon.png","wb").write(png)'
-
-          cat << 'EOF' > export_presets.cfg
+          python3 -c 'import textwrap; open("export_presets.cfg","w").write(textwrap.dedent("""\
           [preset.0]
 
           name="iOS"
@@ -79,9 +78,9 @@ jobs:
           architectures/arm64=true
           application/app_store_team_id="ABCD123456"
           application/provisioning_profile_uuid_debug=""
-          application/code_sign_identity_debug="Apple Development"
+          application/code_sign_identity_debug="iPhone Developer"
           application/provisioning_profile_uuid_release=""
-          application/code_sign_identity_release="Apple Distribution"
+          application/code_sign_identity_release="iPhone Distribution"
           application/export_method_debug=1
           application/export_method_release=1
           application/targeted_device_family=2
@@ -114,8 +113,7 @@ jobs:
           privacy/microphone_usage_description=""
           privacy/photolibrary_usage_description=""
           privacy/tracking_enabled=false
-          EOF
-
+          """))'
           find . -maxdepth 3 -name "*.import" -delete
           rm -rf .godot
           mkdir -p build/ios
