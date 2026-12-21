@@ -73,7 +73,7 @@ jobs:
           unzip -q "$TEMPLATE_DIR/ios.zip" -d build/ios_tpl
 
           python3 - << 'PY'
-          import os, re, shutil
+          import os, shutil
 
           root = "build/ios_tpl"
           if os.path.isdir(os.path.join(root, "ios_xcode")):
@@ -103,6 +103,29 @@ jobs:
               os.rename(old_scheme, new_scheme)
 
           replacements = {
+              "$godot_name": "CounterMine",
+              "$godot_binary": "CounterMine",
+              "$godot_bundle_identifier": "com.countermine.game",
+              "$godot_short_version": "1.0",
+              "$godot_version": "1.0",
+              "$godot_team_id": "ABCD123456",
+              "$godot_code_sign_identity": "",
+              "$godot_provisioning_profile_uuid": "",
+              "$godot_provisioning_profile_specifier": "",
+              "$godot_export_method": "development",
+              "$godot_device_family": "1,2",
+              "$godot_min_ios_version": "13.0",
+              "$godot_display_name": "CounterMine",
+              "$godot_copyright": "",
+              "$godot_entitlements": "",
+              "$godot_libraries": "",
+              "$godot_frameworks": "",
+              "$godot_embedded_frameworks": "",
+              "$godot_linker_flags": "",
+              "$godot_plist_content": "",
+              "$godot_plugins_build_phases": "",
+              "$godot_plugins_files": "",
+              "$godot_plugins_references": "",
               "$name": "CounterMine",
               "$binary": "CounterMine",
               "$bundle_identifier": "com.countermine.game",
@@ -119,7 +142,6 @@ jobs:
                           txt = f.read()
                       for k, v in replacements.items():
                           txt = txt.replace(k, v)
-                      txt = re.sub(r"\$(?!\()[a-zA-Z0-9_]+", "", txt)
                       with open(fp, "w", encoding="utf-8") as f:
                           f.write(txt)
           PY
