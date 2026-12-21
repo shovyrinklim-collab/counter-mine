@@ -39,28 +39,27 @@ jobs:
           /Applications/Godot.app/Contents/MacOS/Godot --headless --export-pack "Pack" build/ios/CounterMine.pck
 
       - name: Generate Clean Xcode Project and Build Unsigned IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           unzip -q "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/ios.zip" -d build/ios/template
           mkdir -p build/ios/app_src
 
-          MAIN_M=$(find build/ios/template -name "main.m" | head -n 1)
-          if [ -n "$MAIN_M" ]; then
-            cp "$MAIN_M" build/ios/app_src/main.m
-          else
-            cat << 'EOF' > build/ios/app_src/main.m
-          extern int godot_ios_main(int argc, char **argv);
-          int main(int argc, char *argv[]) {
-              return godot_ios_main(argc, argv);
-          }
-          EOF
-          fi
+          # Копируем ВСЕ исходники C/C++/ObjC из шаблона Godot (включая main.mm и др.), исключая симулятор и заглушки
+          find build/ios/template -type f \( -name "*.m" -o -name "*.mm" -o -name "*.cpp" -o -name "*.h" \) ! -name "*dummy*" ! -name "*stub*" -exec cp {} build/ios/app_src/ \;
 
-          LIB_A=$(find build/ios/template -path "*release*" -name "*.a" | head -n 1)
+          # Берем СТРОГО библиотеку для реального iPhone (папка ios-arm64 без simulator)
+          LIB_A=$(find build/ios/template -path "*/ios-arm64/*" -path "*release*" -name "*.a" | head -n 1)
+          echo "Using library: $LIB_A"
           cp "$LIB_A" build/ios/app_src/libgodot.a
 
+          # Создаем чистую заглушку C++ плагинов без extern "C"
           printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > build/ios/app_src/dummy.cpp
 
-          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          # Быстро скачиваем готовый бинарник xcodegen через gh
+          gh release download --repo yonaskolb/XcodeGen --pattern "xcodegen.zip" --dir xcodegen_dl
+          unzip -q xcodegen_dl/xcodegen.zip -d xcodegen_bin
+          XCODEGEN_BIN="$(pwd)/xcodegen_bin/xcodegen/bin/xcodegen"
 
           cd build/ios/app_src
           cat << 'EOF' > project.yml
@@ -73,8 +72,10 @@ jobs:
               platform: iOS
               deploymentTarget: "13.0"
               sources:
-                - main.m
-                - dummy.cpp
+                - path: .
+                  excludes:
+                    - "project.yml"
+                    - "libgodot.a"
               settings:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.countermine.game
@@ -87,6 +88,7 @@ jobs:
                   INFOPLIST_KEY_UIRequiresFullScreen: YES
                   INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
                   ENABLE_BITCODE: NO
+                  CLANG_ENABLE_MODULES: YES
                   OTHER_LDFLAGS:
                     - "$(inherited)"
                     - "-ObjC"
@@ -104,21 +106,36 @@ jobs:
                 - sdk: CoreAudio.framework
                 - sdk: CoreMedia.framework
                 - sdk: CoreMotion.framework
+                - sdk: CoreVideo.framework
+                - sdk: CoreImage.framework
+                - sdk: CoreText.framework
+                - sdk: ImageIO.framework
+                - sdk: Accelerate.framework
+                - sdk: CFNetwork.framework
+                - sdk: Network.framework
                 - sdk: GameController.framework
                 - sdk: CoreHaptics.framework
                 - sdk: SystemConfiguration.framework
                 - sdk: Security.framework
                 - sdk: WebKit.framework
+                - sdk: SafariServices.framework
                 - sdk: CoreTelephony.framework
+                - sdk: CoreLocation.framework
+                - sdk: Photos.framework
+                - sdk: LocalAuthentication.framework
+                - sdk: DeviceCheck.framework
+                - sdk: UserNotifications.framework
                 - sdk: StoreKit.framework
                 - sdk: MobileCoreServices.framework
                 - sdk: UniformTypeIdentifiers.framework
                 - sdk: libc++.tbd
                 - sdk: libz.tbd
                 - sdk: libiconv.tbd
+                - sdk: libsqlite3.tbd
+                - sdk: libbz2.tbd
           EOF
 
-          xcodegen generate
+          "$XCODEGEN_BIN" generate
 
           xcodebuild -project CounterMine.xcodeproj \
             -scheme CounterMine \
@@ -128,7 +145,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            CONFIGURATION_BUILD_DIR="$(pwd)/output"
+            CONFIGURATION_BUILD_DIR="$(pwd)/output" | tee xcode.log || { grep -E "error:|Undefined" xcode.log | tail -n 25; exit 1; }
 
           cp ../CounterMine.pck output/CounterMine.app/CounterMine.pck
 
