@@ -72,84 +72,22 @@ jobs:
           TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           unzip -q "$TEMPLATE_DIR/ios.zip" -d build/ios_tpl
 
-          python3 - << 'PY'
-          import os, shutil
+          PROJ=$(find build/ios_tpl -maxdepth 3 -name "*.xcodeproj" | head -n 1)
+          PROJ_DIR=$(dirname "$PROJ")
+          SCHEME=$(basename "$PROJ" .xcodeproj)
 
-          root = "build/ios_tpl"
-          if os.path.isdir(os.path.join(root, "ios_xcode")):
-              root = os.path.join(root, "ios_xcode")
+          if [ -d "$PROJ_DIR/libgodot.ios.release.xcframework" ] && [ ! -d "$PROJ_DIR/$SCHEME.xcframework" ]; then
+            cp -r "$PROJ_DIR/libgodot.ios.release.xcframework" "$PROJ_DIR/$SCHEME.xcframework"
+          fi
+          if [ -f "$PROJ_DIR/libgodot.ios.release.a" ] && [ ! -f "$PROJ_DIR/$SCHEME.a" ]; then
+            cp "$PROJ_DIR/libgodot.ios.release.a" "$PROJ_DIR/$SCHEME.a"
+          fi
 
-          src_proj = os.path.join(root, "godot_ios.xcodeproj")
-          dst_proj = os.path.join(root, "CounterMine.xcodeproj")
-          if os.path.exists(src_proj):
-              os.rename(src_proj, dst_proj)
-
-          src_dir = os.path.join(root, "godot_ios")
-          dst_dir = os.path.join(root, "CounterMine")
-          if os.path.exists(src_dir):
-              os.rename(src_dir, dst_dir)
-
-          src_fw = os.path.join(root, "libgodot.ios.release.xcframework")
-          dst_fw = os.path.join(root, "CounterMine.xcframework")
-          if os.path.exists(src_fw):
-              shutil.copytree(src_fw, dst_fw)
-
-          shutil.copyfile("build/CounterMine.pck", os.path.join(root, "CounterMine.pck"))
-          shutil.copyfile("build/CounterMine.pck", os.path.join(root, "data.pck"))
-
-          old_scheme = os.path.join(dst_proj, "xcshareddata/xcschemes/godot_ios.xcscheme")
-          new_scheme = os.path.join(dst_proj, "xcshareddata/xcschemes/CounterMine.xcscheme")
-          if os.path.exists(old_scheme):
-              os.rename(old_scheme, new_scheme)
-
-          replacements = {
-              "$godot_name": "CounterMine",
-              "$godot_binary": "CounterMine",
-              "$godot_bundle_identifier": "com.countermine.game",
-              "$godot_short_version": "1.0",
-              "$godot_version": "1.0",
-              "$godot_team_id": "ABCD123456",
-              "$godot_code_sign_identity": "",
-              "$godot_provisioning_profile_uuid": "",
-              "$godot_provisioning_profile_specifier": "",
-              "$godot_export_method": "development",
-              "$godot_device_family": "1,2",
-              "$godot_min_ios_version": "13.0",
-              "$godot_display_name": "CounterMine",
-              "$godot_copyright": "",
-              "$godot_entitlements": "",
-              "$godot_libraries": "",
-              "$godot_frameworks": "",
-              "$godot_embedded_frameworks": "",
-              "$godot_linker_flags": "",
-              "$godot_plist_content": "",
-              "$godot_plugins_build_phases": "",
-              "$godot_plugins_files": "",
-              "$godot_plugins_references": "",
-              "$name": "CounterMine",
-              "$binary": "CounterMine",
-              "$bundle_identifier": "com.countermine.game",
-              "$short_version": "1.0",
-              "$version": "1.0",
-              "godot_ios": "CounterMine",
-          }
-
-          for dirpath, _, filenames in os.walk(root):
-              for fn in filenames:
-                  if fn.endswith((".pbxproj", ".xcscheme", ".plist", ".xcworkspacedata", ".m", ".swift", ".h")):
-                      fp = os.path.join(dirpath, fn)
-                      with open(fp, "r", encoding="utf-8", errors="ignore") as f:
-                          txt = f.read()
-                      for k, v in replacements.items():
-                          txt = txt.replace(k, v)
-                      with open(fp, "w", encoding="utf-8") as f:
-                          f.write(txt)
-          PY
-
-          PROJ=$(find build/ios_tpl -maxdepth 3 -name "CounterMine.xcodeproj" | head -n 1)
+          cp build/CounterMine.pck "$PROJ_DIR/$SCHEME.pck"
+          cp build/CounterMine.pck "$PROJ_DIR/data.pck"
 
           xcodebuild -project "$PROJ" \
-            -scheme CounterMine \
+            -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build/derived \
@@ -161,6 +99,12 @@ jobs:
           APP_BUILT=$(find build/derived/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
           cp -r "$APP_BUILT" build/Payload/CounterMine.app
           cp build/CounterMine.pck build/Payload/CounterMine.app/CounterMine.pck
+          cp build/CounterMine.pck build/Payload/CounterMine.app/data.pck
+
+          PLIST="build/Payload/CounterMine.app/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.countermine.game" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName CounterMine" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName CounterMine" "$PLIST" || true
 
           cd build && zip -qr CounterMine.ipa Payload
 
