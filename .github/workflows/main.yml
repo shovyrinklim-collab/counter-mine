@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-14
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -17,11 +17,12 @@ jobs:
 
       - name: Download Godot 4.4.1 and Export Templates
         run: |
-          curl -fSL -o godot.zip "https://github.com"
+          BASE_URL="https://github.com"
+          curl -fSL -o godot.zip "$BASE_URL/Godot_v4.4.1-stable_macos.universal.zip"
           unzip -q godot.zip
           mv Godot.app /Applications/Godot.app
 
-          curl -fSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz"
+          curl -fSL -o templates.tpz "$BASE_URL/Godot_v4.4.1-stable_export_templates.tpz"
           mkdir -p "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           unzip -q templates.tpz -d temp_templates
           mv temp_templates/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
