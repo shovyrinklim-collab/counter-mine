@@ -37,10 +37,14 @@ jobs:
         run: |
           TARGET_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           mkdir -p "$TARGET_DIR"
-          if [ -d "$HOME/.local/share/godot/export_templates/4.4.1.stable" ] && [ "$(ls -A "$HOME/.local/share/godot/export_templates/4.4.1.stable")" ]; then
-            cp -r "$HOME/.local/share/godot/export_templates/4.4.1.stable/"* "$TARGET_DIR/"
+          FOUND=$(find /Users -name "iphone.zip" 2>/dev/null | head -n 1)
+          if [ -n "$FOUND" ]; then
+            cp -r "$(dirname "$FOUND")/"* "$TARGET_DIR/"
           else
-            curl -fL -o templates.tpz "https://github.com"
+            BASE="https://github.com"
+            REPO="/godotengine/godot/releases/download/4.4.1-stable"
+            FILE="/Godot_v4.4.1-stable_export_templates.tpz"
+            curl -fL -o templates.tpz "${BASE}${REPO}${FILE}"
             unzip -q templates.tpz -d temp_templates
             cp -r temp_templates/templates/* "$TARGET_DIR/"
             rm -rf templates.tpz temp_templates
