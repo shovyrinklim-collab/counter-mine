@@ -26,32 +26,42 @@ jobs:
           unzip -q Godot_v4.4.1-stable_macos.universal.zip
           mv Godot.app /Applications/Godot.app
 
+          mkdir -p templates_raw
+          unzip -q Godot_v4.4.1-stable_export_templates.tpz -d templates_raw
           mkdir -p "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
-          unzip -q Godot_v4.4.1-stable_export_templates.tpz -d temp_templates
-          mv temp_templates/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
-          rm -rf Godot_v4.4.1-stable_macos.universal.zip Godot_v4.4.1-stable_export_templates.tpz temp_templates
+          cp -r templates_raw/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
 
-      - name: Generate Clean iOS Export Preset
-        run: |
-          rm -f export_presets.cfg
-          printf '[preset.0]\n\nname="iOS"\nplatform="iOS"\nrunnable=true\ndedicated_server=false\ncustom_features=""\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\nexport_path="build/ios/CounterMine.xcodeproj"\nencryption_include_filters=""\nencryption_exclude_filters=""\nencrypt_pck=false\nencrypt_directory=false\n\n[preset.0.options]\n\narchitectures/arm64=true\napplication/app_store_team_id="ABCD123456"\napplication/bundle_identifier="com.countermine.game"\napplication/signature="CNTM"\napplication/short_version="1.0"\napplication/version="1.0"\napplication/min_ios_version="13.0"\napplication/targeted_device_family=3\nstoryboard/use_launch_screen_storyboard=true\n' > export_presets.cfg
-
-      - name: Export Xcode Project from Godot
+      - name: Export Game PCK
         run: |
           rm -rf build
           mkdir -p build/ios
-          /Applications/Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
+          printf '[preset.0]\n\nname="Pack"\nplatform="iOS"\nrunnable=true\nexport_filter="all_resources"\nexport_path="build/ios/CounterMine.pck"\n' > export_presets.cfg
+          /Applications/Godot.app/Contents/MacOS/Godot --headless --export-pack "Pack" build/ios/CounterMine.pck
 
-      - name: Fix Stubs and Build Unsigned IPA
+      - name: Assemble Xcode Project and Build Unsigned IPA
         run: |
-          cd build/ios
+          # Распаковываем официальный Xcode-шаблон iOS из экспорт-шаблонов Godot
+          unzip -q "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/ios.zip" -d build/ios/template
 
-          find . -name "*dummy*.cpp" -o -name "*stub*.cpp" | while read -r f; do
-            printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > "$f"
-          done
+          # Копируем статическую библиотеку релиза Godot и ваш .pck в проект
+          cd build/ios/template
+          cp libgodot.ios.release.xcframework/ios-arm64/libgodot.a godot_ios.a 2>/dev/null || \
+          cp $(find . -name "*release*.a" | head -n 1) godot_ios.a
 
-          xcodebuild -project CounterMine.xcodeproj \
-            -scheme CounterMine \
+          # Переименовываем шаблон под CounterMine
+          PROJ=$(find . -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          SCHEME=$(basename "$PROJ" .xcodeproj)
+
+          # Подменяем имя и Bundle ID в Info.plist
+          PLIST=$(find . -name "*Info.plist" | head -n 1)
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName CounterMine" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName CounterMine" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.countermine.game" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable $SCHEME" "$PLIST" 2>/dev/null || true
+
+          # Компилируем приложение без подписи
+          xcodebuild -project "$PROJ" \
+            -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -60,9 +70,12 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CONFIGURATION_BUILD_DIR="$(pwd)/output"
 
+          APP=$(find output -maxdepth 1 -name "*.app" | head -n 1)
+          cp ../CounterMine.pck "$APP/$SCHEME.pck"
+
           mkdir -p Payload
-          cp -r output/CounterMine.app Payload/
-          zip -qr CounterMine.ipa Payload
+          cp -r "$APP" Payload/CounterMine.app
+          zip -qr ../CounterMine.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
