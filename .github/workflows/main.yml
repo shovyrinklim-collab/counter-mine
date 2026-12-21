@@ -38,25 +38,29 @@ jobs:
           printf '[preset.0]\n\nname="Pack"\nplatform="iOS"\nrunnable=true\nexport_filter="all_resources"\nexport_path="build/ios/CounterMine.pck"\n' > export_presets.cfg
           /Applications/Godot.app/Contents/MacOS/Godot --headless --export-pack "Pack" build/ios/CounterMine.pck
 
-      - name: Generate Clean Xcode Project and Build Unsigned IPA
+      - name: Generate Clean Xcode Project and Build Signed-Ready IPA
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -e
+          set -o pipefail
+
+          if [ ! -f "icon.png" ] && [ -f "icon.svg" ]; then
+            qlmanage -t -s 1024 -o . icon.svg
+            mv icon.svg.png icon.png
+          fi
+
           unzip -q "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/ios.zip" -d build/ios/template
           mkdir -p build/ios/app_src
 
-          # Копируем ВСЕ исходники C/C++/ObjC из шаблона Godot (включая main.mm и др.), исключая симулятор и заглушки
           find build/ios/template -type f \( -name "*.m" -o -name "*.mm" -o -name "*.cpp" -o -name "*.h" \) ! -name "*dummy*" ! -name "*stub*" -exec cp {} build/ios/app_src/ \;
 
-          # Берем СТРОГО библиотеку для реального iPhone (папка ios-arm64 без simulator)
           LIB_A=$(find build/ios/template -path "*/ios-arm64/*" -path "*release*" -name "*.a" | head -n 1)
           echo "Using library: $LIB_A"
           cp "$LIB_A" build/ios/app_src/libgodot.a
 
-          # Создаем чистую заглушку C++ плагинов без extern "C"
           printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > build/ios/app_src/dummy.cpp
 
-          # Быстро скачиваем готовый бинарник xcodegen через gh
           gh release download --repo yonaskolb/XcodeGen --pattern "xcodegen.zip" --dir xcodegen_dl
           unzip -q xcodegen_dl/xcodegen.zip -d xcodegen_bin
           XCODEGEN_BIN="$(pwd)/xcodegen_bin/xcodegen/bin/xcodegen"
@@ -89,6 +93,9 @@ jobs:
                   INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
                   ENABLE_BITCODE: NO
                   CLANG_ENABLE_MODULES: YES
+                  HEADER_SEARCH_PATHS:
+                    - "$(inherited)"
+                    - "$(SRCROOT)"
                   OTHER_LDFLAGS:
                     - "$(inherited)"
                     - "-ObjC"
@@ -145,9 +152,19 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            CONFIGURATION_BUILD_DIR="$(pwd)/output" | tee xcode.log || { grep -E "error:|Undefined" xcode.log | tail -n 25; exit 1; }
+            CONFIGURATION_BUILD_DIR="$(pwd)/output"
+
+          ls -la output/CounterMine.app/
+          test -f output/CounterMine.app/CounterMine
 
           cp ../CounterMine.pck output/CounterMine.app/CounterMine.pck
+          if [ -f "../../../icon.png" ]; then
+            cp ../../../icon.png output/CounterMine.app/AppIcon60x60@2x.png
+            /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles array" output/CounterMine.app/Info.plist 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :CFBundleIconFiles:0 string AppIcon60x60@2x.png" output/CounterMine.app/Info.plist 2>/dev/null || true
+          fi
+
+          codesign --force --deep --sign - output/CounterMine.app
 
           mkdir -p Payload
           cp -r output/CounterMine.app Payload/CounterMine.app
