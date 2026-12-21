@@ -1,0 +1,56 @@
+name: Build CounterMine Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Download Godot 4.4.1 Linux & Export Templates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download 4.4.1-stable -R godotengine/godot \
+            -p "Godot_v4.4.1-stable_linux.x86_64.zip" \
+            -p "Godot_v4.4.1-stable_export_templates.tpz"
+
+          unzip -q Godot_v4.4.1-stable_linux.x86_64.zip
+          sudo mv Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          unzip -q Godot_v4.4.1-stable_export_templates.tpz -d temp_tpl
+          mv temp_tpl/templates/* "$HOME/.local/share/godot/export_templates/4.4.1.stable/"
+
+      - name: Generate Keystore & Export Android APK
+        run: |
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+          mkdir -p "$HOME/.config/godot"
+          printf 'export/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$(pwd)" > "$HOME/.config/godot/editor_settings-4.4.tres"
+
+          mkdir -p build/android
+          printf '[preset.0]\n\nname="Android"\nplatform="Android"\nrunnable=true\nexport_filter="all_resources"\nexport_path="build/android/CounterMine.apk"\n\n[preset.0.options]\n\npackage/unique_name="com.countermine.game"\npackage/name="CounterMine"\narchitectures/arm64-v8a=true\npermissions/internet=true\npermissions/access_network_state=true\npermissions/access_wifi_state=true\n' > export_presets.cfg
+
+          godot --headless --export-debug "Android" build/android/CounterMine.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CounterMine-Android
+          path: build/android/CounterMine.apk
