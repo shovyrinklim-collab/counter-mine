@@ -73,14 +73,14 @@ jobs:
           TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           unzip -q "$TEMPLATE_DIR/ios.zip" -d build/ios_tpl
 
-          LIBS_A=$(find build/ios_tpl -path "*/ios-arm64/*.a")
-          echo "Found arm64 static libraries:"
-          echo "$LIBS_A"
+          GODOT_LIB=$(find build/ios_tpl -path "*release*/ios-arm64/libgodot.a" | head -n 1)
+          MVK_LIB=$(find build/ios_tpl -path "*/ios-arm64/libMoltenVK.a" | head -n 1)
+          echo "Using: $GODOT_LIB and $MVK_LIB"
 
           SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
 
           clang++ -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 \
-            -ObjC -all_load $LIBS_A \
+            -ObjC -all_load "$GODOT_LIB" "$MVK_LIB" \
             -framework Foundation -framework UIKit -framework CoreGraphics \
             -framework QuartzCore -framework OpenGLES -framework Metal \
             -framework MetalKit -framework AudioToolbox -framework AVFoundation \
@@ -92,7 +92,7 @@ jobs:
             -framework UniformTypeIdentifiers -framework CoreSpotlight \
             -framework AuthenticationServices -framework AVFAudio \
             -framework IOSurface \
-            -lz -liconv -lc++ \
+            -lz -liconv -licucore -lc++ \
             -o build/Payload/CounterMine.app/CounterMine
 
           file build/Payload/CounterMine.app/CounterMine
