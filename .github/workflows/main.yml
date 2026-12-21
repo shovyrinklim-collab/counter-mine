@@ -16,17 +16,20 @@ jobs:
           lfs: true
 
       - name: Download Godot 4.4.1 and Export Templates
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          BASE_URL="https://github.com"
-          curl -fSL -o godot.zip "$BASE_URL/Godot_v4.4.1-stable_macos.universal.zip"
-          unzip -q godot.zip
+          gh release download 4.4.1-stable -R godotengine/godot \
+            -p "Godot_v4.4.1-stable_macos.universal.zip" \
+            -p "Godot_v4.4.1-stable_export_templates.tpz"
+
+          unzip -q Godot_v4.4.1-stable_macos.universal.zip
           mv Godot.app /Applications/Godot.app
 
-          curl -fSL -o templates.tpz "$BASE_URL/Godot_v4.4.1-stable_export_templates.tpz"
           mkdir -p "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
-          unzip -q templates.tpz -d temp_templates
+          unzip -q Godot_v4.4.1-stable_export_templates.tpz -d temp_templates
           mv temp_templates/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
-          rm -rf godot.zip templates.tpz temp_templates
+          rm -rf Godot_v4.4.1-stable_macos.universal.zip Godot_v4.4.1-stable_export_templates.tpz temp_templates
 
       - name: Prepare Icon and Device Family for iPhone
         run: |
