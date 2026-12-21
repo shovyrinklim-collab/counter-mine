@@ -17,11 +17,11 @@ jobs:
 
       - name: Download Godot 4.4.1 and Export Templates
         run: |
-          curl -L -o godot.zip https://github.com
+          curl -fSL -o godot.zip "https://github.com"
           unzip -q godot.zip
           mv Godot.app /Applications/Godot.app
 
-          curl -L -o templates.tpz https://github.com
+          curl -fSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz"
           mkdir -p "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           unzip -q templates.tpz -d temp_templates
           mv temp_templates/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
@@ -29,13 +29,11 @@ jobs:
 
       - name: Prepare Icon and Device Family for iPhone
         run: |
-          # Если icon.png отсутствует, а есть только icon.svg (как видно из вашего лога)
           if [ ! -f "icon.png" ] && [ -f "icon.svg" ]; then
             qlmanage -t -s 1024 -o . icon.svg
             mv icon.svg.png icon.png
           fi
-          # Меняем targeted_device_family с 2 (только iPad) на 3 (iPhone + iPad)
-          sed -i '' 's/application\/targeted_device_family=2/application\/targeted_device_family=3/' export_presets.cfg
+          sed -i '' 's|application/targeted_device_family=2|application/targeted_device_family=3|' export_presets.cfg
 
       - name: Export Xcode Project from Godot
         run: |
@@ -46,16 +44,9 @@ jobs:
       - name: Fix ios_plugins_stub and Build Unsigned IPA
         run: |
           cd build/ios
-
-          # Создаем C++ заглушку БЕЗ extern "C"
-          cat << 'EOF' > ios_plugins_stub.cpp
-          void godot_ios_plugins_initialize() {}
-          void godot_ios_plugins_deinitialize() {}
-          EOF
-
+          printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > ios_plugins_stub.cpp
           clang++ -c ios_plugins_stub.cpp -o ios_plugins_stub.o -arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=13.0
 
-          # Собираем CounterMine.app без подписи
           xcodebuild -project CounterMine.xcodeproj \
             -scheme CounterMine \
             -configuration Release \
@@ -64,10 +55,9 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            OTHER_LDFLAGS="\$(inherited) $(pwd)/ios_plugins_stub.o" \
+            OTHER_LDFLAGS='$(inherited)'" $(pwd)/ios_plugins_stub.o" \
             CONFIGURATION_BUILD_DIR="$(pwd)/output"
 
-          # Упаковываем в CounterMine.ipa
           mkdir -p Payload
           cp -r output/CounterMine.app Payload/
           zip -qr CounterMine.ipa Payload
