@@ -57,7 +57,7 @@ jobs:
           find . -maxdepth 3 -name "*.import" -delete
           rm -rf .godot
           mkdir -p build/ios
-          godot --headless --editor --quit || true
+          godot --editor --quit --path . || true
           godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
 
       - name: Build Unsigned CounterMine.ipa
