@@ -1,143 +1,70 @@
-name: Build Free iOS IPA
+name: Build iOS IPA
 
 on:
-  workflow_dispatch:
   push:
     branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
-  build-ipa:
-    runs-on: macos-latest
+  build-ios:
+    runs-on: macos-14
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Setup Godot 4.4.1
-        uses: chickensoft-games/setup-godot@v1
         with:
-          version: 4.4.1
-          use-dotnet: false
-          include-templates: true
+          lfs: true
 
-      - name: Fix macOS Gatekeeper Killed 9 on Godot
+      - name: Download Godot 4.4.1 and Export Templates
         run: |
-          GODOT_BIN=$(which godot)
-          GODOT_REAL=$(readlink -f "$GODOT_BIN" || echo "$GODOT_BIN")
-          APP_DIR=$(echo "$GODOT_REAL" | sed -E 's|(Godot\.app).*|\1|')
-          if [ -d "$APP_DIR" ]; then
-            xattr -cr "$APP_DIR" || true
-            codesign --force --deep --sign - "$APP_DIR"
-          else
-            xattr -cr "$GODOT_REAL" || true
-            codesign --force --sign - "$GODOT_REAL"
-          fi
+          curl -L -o godot.zip https://github.com
+          unzip -q godot.zip
+          mv Godot.app /Applications/Godot.app
 
-      - name: Build CounterMine.ipa
+          curl -L -o templates.tpz https://github.com
+          mkdir -p "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
+          unzip -q templates.tpz -d temp_templates
+          mv temp_templates/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
+          rm -rf godot.zip templates.tpz temp_templates
+
+      - name: Export Xcode Project from Godot
         run: |
           rm -rf build
-          mkdir -p build/Payload/CounterMine.app
+          mkdir -p build
+          /Applications/Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" build/game.xcodeproj
 
-          python3 -c 'import textwrap; open("export_presets.cfg","w").write(textwrap.dedent("""\
-          [preset.0]
+      - name: Fix ios_plugins_stub and Build Unsigned IPA
+        run: |
+          cd build
+          
+          # Создаем C++ заглушку БЕЗ extern "C", чтобы линковщик нашел C++ символы
+          cat << 'EOF' > ios_plugins_stub.cpp
+          void godot_ios_plugins_initialize() {}
+          void godot_ios_plugins_deinitialize() {}
+          EOF
 
-          name="iOS"
-          platform="iOS"
-          runnable=true
-          dedicated_server=false
-          custom_features=""
-          export_filter="all_resources"
-          include_filter=""
-          exclude_filter=""
-          export_path="build/CounterMine.ipa"
-          encryption_include_filters=""
-          encryption_exclude_filters=""
-          encrypt_pck=false
-          encrypt_directory=false
+          # Компилируем заглушку в объектный файл для arm64
+          clang++ -c ios_plugins_stub.cpp -o ios_plugins_stub.o -arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=13.0
 
-          [preset.0.options]
+          # Собираем .app без подписи, передавая заглушку в OTHER_LDFLAGS
+          xcodebuild -project game.xcodeproj \
+            -scheme game \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_LDFLAGS="\$(inherited) $(pwd)/ios_plugins_stub.o" \
+            CONFIGURATION_BUILD_DIR="$(pwd)/output"
 
-          architectures/arm64=true
-          application/app_store_team_id="ABCD123456"
-          application/bundle_identifier="com.countermine.game"
-          application/short_version="1.0"
-          application/version="1.0"
-          """))'
+          # Упаковываем .app в .ipa для установки через GBox
+          mkdir -p Payload
+          cp -r output/*.app Payload/
+          zip -qr game.ipa Payload
 
-          find . -maxdepth 3 -name "*.import" -delete
-          rm -rf .godot
-
-          godot --headless --editor --quit || true
-          godot --headless --export-pack "iOS" build/Payload/CounterMine.app/CounterMine.pck
-
-          TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
-          unzip -q "$TEMPLATE_DIR/ios.zip" -d build/ios_tpl
-
-          GODOT_LIB=$(find build/ios_tpl -path "*release*/ios-arm64/libgodot.a" | head -n 1)
-          MVK_LIB=$(find build/ios_tpl -path "*/ios-arm64/libMoltenVK.a" | head -n 1)
-
-          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
-
-          printf "void godot_ios_plugins_initialize(void) {}\nvoid godot_ios_plugins_deinitialize(void) {}\n" > build/ios_plugins_stub.c
-          clang -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 -c build/ios_plugins_stub.c -o build/ios_plugins_stub.o
-
-          clang++ -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 \
-            -ObjC build/ios_plugins_stub.o "$GODOT_LIB" "$MVK_LIB" \
-            -framework Foundation -framework UIKit -framework CoreGraphics \
-            -framework QuartzCore -framework OpenGLES -framework Metal \
-            -framework MetalKit -framework MetalFX -framework IOSurface \
-            -framework AudioToolbox -framework AVFoundation -framework AVFAudio \
-            -framework CoreAudio -framework CoreMotion -framework GameController \
-            -framework CoreHaptics -framework CoreMedia -framework CoreVideo \
-            -framework CoreText -framework Security -framework SystemConfiguration \
-            -framework WebKit -framework StoreKit -framework CoreTelephony \
-            -framework MediaPlayer -framework MobileCoreServices \
-            -framework UniformTypeIdentifiers -framework CoreSpotlight \
-            -framework AuthenticationServices \
-            -lz -liconv -licucore -lc++ \
-            -o build/Payload/CounterMine.app/CounterMine
-
-          chmod +x build/Payload/CounterMine.app/CounterMine
-
-          python3 -c 'import zlib,struct; w=h=120; raw=b"\x00"+b"\x22\x55\xaa"*w; data=raw*h; png=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sIIBBBBB",13,b"IHDR",w,h,8,2,0,0,0)+struct.pack(">I",zlib.crc32(b"IHDR"+struct.pack(">IIBBBBB",w,h,8,2,0,0,0))&0xffffffff)+struct.pack(">I4s",len(zlib.compress(data)),b"IDAT")+zlib.compress(data)+struct.pack(">I",zlib.crc32(b"IDAT"+zlib.compress(data))&0xffffffff)+b"\x00\x00\x00\x00IEND\xaeB`\x82"; open("build/Payload/CounterMine.app/AppIcon60x60@2x.png","wb").write(png)'
-
-          printf "APPL????" > build/Payload/CounterMine.app/PkgInfo
-
-          python3 - << 'PY'
-          import plistlib
-
-          plist = {
-              "CFBundleDevelopmentRegion": "en",
-              "CFBundleDisplayName": "CounterMine",
-              "CFBundleExecutable": "CounterMine",
-              "CFBundleIdentifier": "com.countermine.game",
-              "CFBundleInfoDictionaryVersion": "6.0",
-              "CFBundleName": "CounterMine",
-              "CFBundlePackageType": "APPL",
-              "CFBundleShortVersionString": "1.0",
-              "CFBundleVersion": "1",
-              "CFBundleIconFiles": ["AppIcon60x60@2x.png"],
-              "CFBundleSupportedPlatforms": ["iPhoneOS"],
-              "DTPlatformName": "iphoneos",
-              "DTSDKName": "iphoneos18.0",
-              "LSRequiresIPhoneOS": True,
-              "MinimumOSVersion": "14.0",
-              "UIDeviceFamily": [1, 2],
-              "UIRequiredDeviceCapabilities": ["arm64"],
-              "UISupportedInterfaceOrientations": [
-                  "UIInterfaceOrientationLandscapeLeft",
-                  "UIInterfaceOrientationLandscapeRight",
-              ],
-          }
-
-          with open("build/Payload/CounterMine.app/Info.plist", "wb") as f:
-              plistlib.dump(plist, f, fmt=plistlib.FMT_XML)
-          PY
-
-          cd build && zip -qr CounterMine.ipa Payload
-
-      - name: Upload CounterMine IPA
+      - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CounterMine-iOS-IPA
-          path: build/CounterMine.ipa
+          name: ios-ipa
+          path: build/game.ipa
