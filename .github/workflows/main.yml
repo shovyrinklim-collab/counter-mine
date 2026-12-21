@@ -35,7 +35,6 @@ jobs:
 
       - name: Build CounterMine.ipa
         run: |
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
           python3 -c 'import textwrap; open("export_presets.cfg","w").write(textwrap.dedent("""\
           [preset.0]
 
@@ -64,47 +63,88 @@ jobs:
 
           find . -maxdepth 3 -name "*.import" -delete
           rm -rf .godot
-          mkdir -p build/Payload
+          mkdir -p build/Payload/CounterMine.app
 
           godot --headless --editor --quit || true
-          godot --headless --export-pack "iOS" build/CounterMine.pck
+          godot --headless --export-pack "iOS" build/Payload/CounterMine.app/CounterMine.pck
 
           TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           unzip -q "$TEMPLATE_DIR/ios.zip" -d build/ios_tpl
 
-          PROJ=$(find build/ios_tpl -maxdepth 3 -name "*.xcodeproj" | head -n 1)
-          PROJ_DIR=$(dirname "$PROJ")
-          SCHEME=$(basename "$PROJ" .xcodeproj)
+          echo "=== Contents of ios.zip ==="
+          find build/ios_tpl -maxdepth 4
 
-          if [ -d "$PROJ_DIR/libgodot.ios.release.xcframework" ] && [ ! -d "$PROJ_DIR/$SCHEME.xcframework" ]; then
-            cp -r "$PROJ_DIR/libgodot.ios.release.xcframework" "$PROJ_DIR/$SCHEME.xcframework"
+          # Копируем статическую библиотеку или готовый бинарник из шаблона
+          BIN_SRC=$(find build/ios_tpl -type f \( -name "godot_ios*" -o -name "libgodot.ios.release*" \) ! -name "*.a" ! -name "*.xcframework" | head -n 1)
+          if [ -n "$BIN_SRC" ]; then
+            cp "$BIN_SRC" build/Payload/CounterMine.app/CounterMine
+          else
+            # Если в ios.zip только статическая библиотека .a, линкуем ее системным clang под iOS arm64
+            SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+            LIB_A=$(find build/ios_tpl -path "*ios-arm64/*.a" -o -name "libgodot.ios.release.a" | head -n 1)
+            MAIN_MM=$(find build/ios_tpl -name "main.mm" -o -name "main.m" | head -n 1)
+            clang++ -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=13.0 \
+              -ObjC -all_load "$MAIN_MM" "$LIB_A" \
+              -framework Foundation -framework UIKit -framework CoreGraphics \
+              -framework QuartzCore -framework OpenGLES -framework Metal \
+              -framework MetalKit -framework AudioToolbox -framework AVFoundation \
+              -framework CoreAudio -framework CoreMotion -framework GameController \
+              -framework CoreHaptics -framework CoreMedia -framework CoreVideo \
+              -framework CoreText -framework Security -framework SystemConfiguration \
+              -framework WebKit -framework StoreKit -framework CoreTelephony \
+              -framework MediaPlayer -framework MobileCoreServices \
+              -lz -liconv -lc++ \
+              -o build/Payload/CounterMine.app/CounterMine
           fi
-          if [ -f "$PROJ_DIR/libgodot.ios.release.a" ] && [ ! -f "$PROJ_DIR/$SCHEME.a" ]; then
-            cp "$PROJ_DIR/libgodot.ios.release.a" "$PROJ_DIR/$SCHEME.a"
-          fi
 
-          cp build/CounterMine.pck "$PROJ_DIR/$SCHEME.pck"
-          cp build/CounterMine.pck "$PROJ_DIR/data.pck"
+          chmod +x build/Payload/CounterMine.app/CounterMine
 
-          xcodebuild -project "$PROJ" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build/derived \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
-          APP_BUILT=$(find build/derived/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
-          cp -r "$APP_BUILT" build/Payload/CounterMine.app
-          cp build/CounterMine.pck build/Payload/CounterMine.app/CounterMine.pck
-          cp build/CounterMine.pck build/Payload/CounterMine.app/data.pck
-
-          PLIST="build/Payload/CounterMine.app/Info.plist"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.countermine.game" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleName CounterMine" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName CounterMine" "$PLIST" || true
+          # Создаем валидный Info.plist и PkgInfo для iOS
+          printf "APPL????" > build/Payload/CounterMine.app/PkgInfo
+          cat << 'PLIST' > build/Payload/CounterMine.app/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key>
+            <string>en</string>
+            <key>CFBundleDisplayName</key>
+            <string>CounterMine</string>
+            <key>CFBundleExecutable</key>
+            <string>CounterMine</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.countermine.game</string>
+            <key>CFBundleInfoDictionaryVersion</key>
+            <string>6.0</string>
+            <key>CFBundleName</key>
+            <string>CounterMine</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>LSRequiresIPhoneOS</key>
+            <true/>
+            <key>MinimumOSVersion</key>
+            <string>13.0</string>
+            <key>UIDeviceFamily</key>
+            <array>
+              <integer>1</integer>
+              <integer>2</integer>
+            </array>
+            <key>UIRequiredDeviceCapabilities</key>
+            <array>
+              <string>arm64</string>
+            </array>
+            <key>UISupportedInterfaceOrientations</key>
+            <array>
+              <string>UIInterfaceOrientationLandscapeLeft</string>
+              <string>UIInterfaceOrientationLandscapeRight</string>
+            </array>
+          </dict>
+          </plist>
+          PLIST
 
           cd build && zip -qr CounterMine.ipa Payload
 
