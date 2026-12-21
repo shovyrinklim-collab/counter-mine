@@ -54,10 +54,72 @@ jobs:
         run: |
           sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
           python3 -c 'import zlib,struct; w=h=1024; raw=b"\x00"+b"\x1e\x1e\x1e"*w; data=raw*h; png=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sIIBBBBB",13,b"IHDR",w,h,8,2,0,0,0)+struct.pack(">I",zlib.crc32(b"IHDR"+struct.pack(">IIBBBBB",w,h,8,2,0,0,0))&0xffffffff)+struct.pack(">I4s",len(zlib.compress(data)),b"IDAT")+zlib.compress(data)+struct.pack(">I",zlib.crc32(b"IDAT"+zlib.compress(data))&0xffffffff)+b"\x00\x00\x00\x00IEND\xaeB`\x82"; open("icon.png","wb").write(png)'
+
+          cat << 'EOF' > export_presets.cfg
+          [preset.0]
+
+          name="iOS"
+          platform="iOS"
+          runnable=true
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter=""
+          export_path="build/ios/CounterMine.xcodeproj"
+          encryption_include_filters=""
+          encryption_exclude_filters=""
+          encrypt_pck=false
+          encrypt_directory=false
+
+          [preset.0.options]
+
+          custom_template/debug=""
+          custom_template/release=""
+          architectures/arm64=true
+          application/app_store_team_id="ABCD123456"
+          application/provisioning_profile_uuid_debug=""
+          application/code_sign_identity_debug="Apple Development"
+          application/provisioning_profile_uuid_release=""
+          application/code_sign_identity_release="Apple Distribution"
+          application/export_method_debug=1
+          application/export_method_release=1
+          application/targeted_device_family=2
+          application/bundle_identifier="com.countermine.game"
+          application/signature=""
+          application/short_version="1.0"
+          application/version="1.0"
+          application/copyright=""
+          application/min_ios_version="13.0"
+          icons/icon_1024x1024="res://icon.png"
+          icons/app_store_1024x1024="res://icon.png"
+          icons/iphone_120x120="res://icon.png"
+          icons/iphone_180x180="res://icon.png"
+          icons/ipad_76x76="res://icon.png"
+          icons/ipad_152x152="res://icon.png"
+          icons/ipad_167x167="res://icon.png"
+          icons/spotlight_40x40="res://icon.png"
+          icons/spotlight_80x80="res://icon.png"
+          icons/notification_40x40="res://icon.png"
+          icons/notification_60x60="res://icon.png"
+          icons/settings_58x58="res://icon.png"
+          icons/settings_87x87="res://icon.png"
+          storyboard/use_launch_screen_storyboard=false
+          capabilities/access_wifi=false
+          capabilities/push_notifications=false
+          capabilities/performance_gaming_tier=false
+          user_data/accessible_from_files_app=false
+          user_data/accessible_from_itunes_file_sharing=false
+          privacy/camera_usage_description=""
+          privacy/microphone_usage_description=""
+          privacy/photolibrary_usage_description=""
+          privacy/tracking_enabled=false
+          EOF
+
           find . -maxdepth 3 -name "*.import" -delete
           rm -rf .godot
           mkdir -p build/ios
-          godot --editor --quit --path . || true
+          godot --headless --editor --quit || true
           godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
 
       - name: Build Unsigned CounterMine.ipa
