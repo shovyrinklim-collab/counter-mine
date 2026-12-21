@@ -43,12 +43,10 @@ jobs:
           unzip -q "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/ios.zip" -d build/ios/template
           mkdir -p build/ios/app_src
 
-          # Ищем main.m и libgodot.a в любом подкаталоге шаблона (в Godot 4.4.1 папка называется $binary)
           MAIN_M=$(find build/ios/template -name "main.m" | head -n 1)
           if [ -n "$MAIN_M" ]; then
             cp "$MAIN_M" build/ios/app_src/main.m
           else
-            # Запасной вариант стандартной точки входа Godot iOS, если main.m упакован иначе
             cat << 'EOF' > build/ios/app_src/main.m
           extern int godot_ios_main(int argc, char **argv);
           int main(int argc, char *argv[]) {
@@ -60,7 +58,6 @@ jobs:
           LIB_A=$(find build/ios/template -path "*release*" -name "*.a" | head -n 1)
           cp "$LIB_A" build/ios/app_src/libgodot.a
 
-          # Создаем чистую заглушку C++ плагинов без extern "C"
           printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > build/ios/app_src/dummy.cpp
 
           command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
