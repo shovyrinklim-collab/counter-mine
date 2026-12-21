@@ -31,12 +31,10 @@ jobs:
           mv temp_templates/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
           rm -rf Godot_v4.4.1-stable_macos.universal.zip Godot_v4.4.1-stable_export_templates.tpz temp_templates
 
-      - name: Ensure PNG Icon Exists
+      - name: Generate Clean iOS Export Preset
         run: |
-          if [ ! -f "icon.png" ] && [ -f "icon.svg" ]; then
-            qlmanage -t -s 1024 -o . icon.svg
-            mv icon.svg.png icon.png
-          fi
+          rm -f export_presets.cfg
+          printf '[preset.0]\n\nname="iOS"\nplatform="iOS"\nrunnable=true\ndedicated_server=false\ncustom_features=""\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\nexport_path="build/ios/CounterMine.xcodeproj"\nencryption_include_filters=""\nencryption_exclude_filters=""\nencrypt_pck=false\nencrypt_directory=false\n\n[preset.0.options]\n\narchitectures/arm64=true\napplication/app_store_team_id="ABCD123456"\napplication/bundle_identifier="com.countermine.game"\napplication/signature="CNTM"\napplication/short_version="1.0"\napplication/version="1.0"\napplication/min_ios_version="13.0"\napplication/targeted_device_family=3\nstoryboard/use_launch_screen_storyboard=true\n' > export_presets.cfg
 
       - name: Export Xcode Project from Godot
         run: |
@@ -48,7 +46,6 @@ jobs:
         run: |
           cd build/ios
 
-          # Находим все файлы заглушек плагинов, которые создал Godot, и гарантируем C++ сигнатуры без extern "C"
           find . -name "*dummy*.cpp" -o -name "*stub*.cpp" | while read -r f; do
             printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > "$f"
           done
