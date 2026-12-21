@@ -53,6 +53,7 @@ jobs:
       - name: Export iOS Xcode Project
         run: |
           mkdir -p build/ios
+          godot --headless --import
           godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
 
       - name: Build Unsigned CounterMine.ipa
