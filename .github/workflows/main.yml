@@ -1,4 +1,4 @@
-name: Build iOS IPA
+name: Build CounterMine iOS IPA
 
 on:
   push:
@@ -27,28 +27,37 @@ jobs:
           mv temp_templates/templates/* "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/"
           rm -rf godot.zip templates.tpz temp_templates
 
+      - name: Prepare Icon and Device Family for iPhone
+        run: |
+          # Если icon.png отсутствует, а есть только icon.svg (как видно из вашего лога)
+          if [ ! -f "icon.png" ] && [ -f "icon.svg" ]; then
+            qlmanage -t -s 1024 -o . icon.svg
+            mv icon.svg.png icon.png
+          fi
+          # Меняем targeted_device_family с 2 (только iPad) на 3 (iPhone + iPad)
+          sed -i '' 's/application\/targeted_device_family=2/application\/targeted_device_family=3/' export_presets.cfg
+
       - name: Export Xcode Project from Godot
         run: |
           rm -rf build
-          mkdir -p build
-          /Applications/Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" build/game.xcodeproj
+          mkdir -p build/ios
+          /Applications/Godot.app/Contents/MacOS/Godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
 
       - name: Fix ios_plugins_stub and Build Unsigned IPA
         run: |
-          cd build
-          
-          # Создаем C++ заглушку БЕЗ extern "C", чтобы линковщик нашел C++ символы
+          cd build/ios
+
+          # Создаем C++ заглушку БЕЗ extern "C"
           cat << 'EOF' > ios_plugins_stub.cpp
           void godot_ios_plugins_initialize() {}
           void godot_ios_plugins_deinitialize() {}
           EOF
 
-          # Компилируем заглушку в объектный файл для arm64
           clang++ -c ios_plugins_stub.cpp -o ios_plugins_stub.o -arch arm64 -isysroot $(xcrun --sdk iphoneos --show-sdk-path) -miphoneos-version-min=13.0
 
-          # Собираем .app без подписи, передавая заглушку в OTHER_LDFLAGS
-          xcodebuild -project game.xcodeproj \
-            -scheme game \
+          # Собираем CounterMine.app без подписи
+          xcodebuild -project CounterMine.xcodeproj \
+            -scheme CounterMine \
             -configuration Release \
             -sdk iphoneos \
             -arch arm64 \
@@ -58,13 +67,13 @@ jobs:
             OTHER_LDFLAGS="\$(inherited) $(pwd)/ios_plugins_stub.o" \
             CONFIGURATION_BUILD_DIR="$(pwd)/output"
 
-          # Упаковываем .app в .ipa для установки через GBox
+          # Упаковываем в CounterMine.ipa
           mkdir -p Payload
-          cp -r output/*.app Payload/
-          zip -qr game.ipa Payload
+          cp -r output/CounterMine.app Payload/
+          zip -qr CounterMine.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ios-ipa
-          path: build/game.ipa
+          name: CounterMine-iOS
+          path: build/ios/CounterMine.ipa
