@@ -71,15 +71,10 @@ jobs:
           TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           unzip -q "$TEMPLATE_DIR/ios.zip" -d build/ios_tpl
 
-          echo "=== Contents of ios.zip ==="
-          find build/ios_tpl -maxdepth 4
-
-          # Копируем статическую библиотеку или готовый бинарник из шаблона
           BIN_SRC=$(find build/ios_tpl -type f \( -name "godot_ios*" -o -name "libgodot.ios.release*" \) ! -name "*.a" ! -name "*.xcframework" | head -n 1)
           if [ -n "$BIN_SRC" ]; then
             cp "$BIN_SRC" build/Payload/CounterMine.app/CounterMine
           else
-            # Если в ios.zip только статическая библиотека .a, линкуем ее системным clang под iOS arm64
             SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
             LIB_A=$(find build/ios_tpl -path "*ios-arm64/*.a" -o -name "libgodot.ios.release.a" | head -n 1)
             MAIN_MM=$(find build/ios_tpl -name "main.mm" -o -name "main.m" | head -n 1)
@@ -98,53 +93,39 @@ jobs:
           fi
 
           chmod +x build/Payload/CounterMine.app/CounterMine
+          codesign --force --sign - --timestamp=none build/Payload/CounterMine.app/CounterMine || true
 
-          # Создаем валидный Info.plist и PkgInfo для iOS
+          python3 -c 'import zlib,struct; w=h=120; raw=b"\x00"+b"\x22\x55\xaa"*w; data=raw*h; png=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sIIBBBBB",13,b"IHDR",w,h,8,2,0,0,0)+struct.pack(">I",zlib.crc32(b"IHDR"+struct.pack(">IIBBBBB",w,h,8,2,0,0,0))&0xffffffff)+struct.pack(">I4s",len(zlib.compress(data)),b"IDAT")+zlib.compress(data)+struct.pack(">I",zlib.crc32(b"IDAT"+zlib.compress(data))&0xffffffff)+b"\x00\x00\x00\x00IEND\xaeB`\x82"; open("build/Payload/CounterMine.app/AppIcon60x60@2x.png","wb").write(png)'
+
           printf "APPL????" > build/Payload/CounterMine.app/PkgInfo
-          cat << 'PLIST' > build/Payload/CounterMine.app/Info.plist
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleDevelopmentRegion</key>
-            <string>en</string>
-            <key>CFBundleDisplayName</key>
-            <string>CounterMine</string>
-            <key>CFBundleExecutable</key>
-            <string>CounterMine</string>
-            <key>CFBundleIdentifier</key>
-            <string>com.countermine.game</string>
-            <key>CFBundleInfoDictionaryVersion</key>
-            <string>6.0</string>
-            <key>CFBundleName</key>
-            <string>CounterMine</string>
-            <key>CFBundlePackageType</key>
-            <string>APPL</string>
-            <key>CFBundleShortVersionString</key>
-            <string>1.0</string>
-            <key>CFBundleVersion</key>
-            <string>1</string>
-            <key>LSRequiresIPhoneOS</key>
-            <true/>
-            <key>MinimumOSVersion</key>
-            <string>13.0</string>
-            <key>UIDeviceFamily</key>
-            <array>
-              <integer>1</integer>
-              <integer>2</integer>
-            </array>
-            <key>UIRequiredDeviceCapabilities</key>
-            <array>
-              <string>arm64</string>
-            </array>
-            <key>UISupportedInterfaceOrientations</key>
-            <array>
-              <string>UIInterfaceOrientationLandscapeLeft</string>
-              <string>UIInterfaceOrientationLandscapeRight</string>
-            </array>
-          </dict>
-          </plist>
-          PLIST
+
+          python3 - << 'PY'
+          import plistlib
+
+          plist = {
+              "CFBundleDevelopmentRegion": "en",
+              "CFBundleDisplayName": "CounterMine",
+              "CFBundleExecutable": "CounterMine",
+              "CFBundleIdentifier": "com.countermine.game",
+              "CFBundleInfoDictionaryVersion": "6.0",
+              "CFBundleName": "CounterMine",
+              "CFBundlePackageType": "APPL",
+              "CFBundleShortVersionString": "1.0",
+              "CFBundleVersion": "1",
+              "CFBundleIconFiles": ["AppIcon60x60@2x.png"],
+              "LSRequiresIPhoneOS": True,
+              "MinimumOSVersion": "13.0",
+              "UIDeviceFamily": [1, 2],
+              "UIRequiredDeviceCapabilities": ["arm64"],
+              "UISupportedInterfaceOrientations": [
+                  "UIInterfaceOrientationLandscapeLeft",
+                  "UIInterfaceOrientationLandscapeRight",
+              ],
+          }
+
+          with open("build/Payload/CounterMine.app/Info.plist", "wb") as f:
+              plistlib.dump(plist, f)
+          PY
 
           cd build && zip -qr CounterMine.ipa Payload
 
