@@ -50,13 +50,12 @@ jobs:
             rm -rf templates.tpz temp_templates
           fi
 
-           - name: Export iOS Xcode Project
+      - name: Export iOS Xcode Project
         run: |
           python3 -c 'import zlib,struct; w=h=1024; raw=b"\x00"+b"\x00\x00\x00"*w; data=raw*h; png=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sIIBBBBB",13,b"IHDR",w,h,8,2,0,0,0)+struct.pack(">I",zlib.crc32(b"IHDR"+struct.pack(">IIBBBBB",w,h,8,2,0,0,0))&0xffffffff)+struct.pack(">I4s",len(zlib.compress(data)),b"IDAT")+zlib.compress(data)+struct.pack(">I",zlib.crc32(b"IDAT"+zlib.compress(data))&0xffffffff)+b"\x00\x00\x00\x00IEND\xaeB`\x82"; open("icon.png","wb").write(png)'
           mkdir -p build/ios
           godot --headless --editor --quit || true
           godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
-
 
       - name: Build Unsigned CounterMine.ipa
         run: |
