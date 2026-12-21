@@ -33,23 +33,6 @@ jobs:
             codesign --force --sign - "$GODOT_REAL"
           fi
 
-      - name: Ensure Godot Export Templates on macOS
-        run: |
-          TARGET_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
-          mkdir -p "$TARGET_DIR"
-          FOUND=$(find /Users -name "ios.zip" 2>/dev/null | head -n 1)
-          if [ -n "$FOUND" ]; then
-            cp -r "$(dirname "$FOUND")/"* "$TARGET_DIR/"
-          else
-            BASE="https://github.com"
-            REPO="/godotengine/godot/releases/download/4.4.1-stable"
-            FILE="/Godot_v4.4.1-stable_export_templates.tpz"
-            curl -fL -o templates.tpz "${BASE}${REPO}${FILE}"
-            unzip -q templates.tpz -d temp_templates
-            cp -r temp_templates/templates/* "$TARGET_DIR/"
-            rm -rf templates.tpz temp_templates
-          fi
-
       - name: Build CounterMine.ipa
         run: |
           python3 -c 'import textwrap; open("export_presets.cfg","w").write(textwrap.dedent("""\
