@@ -78,9 +78,9 @@ jobs:
           architectures/arm64=true
           application/app_store_team_id="ABCD123456"
           application/provisioning_profile_uuid_debug=""
-          application/code_sign_identity_debug="iPhone Developer"
+          application/code_sign_identity_debug="Apple Development"
           application/provisioning_profile_uuid_release=""
-          application/code_sign_identity_release="iPhone Distribution"
+          application/code_sign_identity_release="Apple Distribution"
           application/export_method_debug=1
           application/export_method_release=1
           application/targeted_device_family=2
@@ -91,19 +91,7 @@ jobs:
           application/copyright=""
           application/min_ios_version="13.0"
           icons/icon_1024x1024="res://icon.png"
-          icons/app_store_1024x1024="res://icon.png"
-          icons/iphone_120x120="res://icon.png"
-          icons/iphone_180x180="res://icon.png"
-          icons/ipad_76x76="res://icon.png"
-          icons/ipad_152x152="res://icon.png"
-          icons/ipad_167x167="res://icon.png"
-          icons/spotlight_40x40="res://icon.png"
-          icons/spotlight_80x80="res://icon.png"
-          icons/notification_40x40="res://icon.png"
-          icons/notification_60x60="res://icon.png"
-          icons/settings_58x58="res://icon.png"
-          icons/settings_87x87="res://icon.png"
-          storyboard/use_launch_screen_storyboard=false
+          storyboard/use_launch_screen_storyboard=true
           capabilities/access_wifi=false
           capabilities/push_notifications=false
           capabilities/performance_gaming_tier=false
@@ -118,7 +106,7 @@ jobs:
           rm -rf .godot
           mkdir -p build/ios
           godot --headless --editor --quit || true
-          godot --headless --export-release "iOS" build/ios/CounterMine.xcodeproj
+          godot --headless --export-debug "iOS" build/ios/CounterMine.xcodeproj
 
       - name: Build Unsigned CounterMine.ipa
         run: |
