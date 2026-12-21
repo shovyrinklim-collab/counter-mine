@@ -50,10 +50,8 @@ jobs:
             rm -rf templates.tpz temp_templates
           fi
 
-      - name: Export iOS Xcode Project
+      - name: Build CounterMine.ipa
         run: |
-          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
-          python3 -c 'import zlib,struct; w=h=1024; raw=b"\x00"+b"\x1e\x1e\x1e"*w; data=raw*h; png=b"\x89PNG\r\n\x1a\n"+struct.pack(">I4sIIBBBBB",13,b"IHDR",w,h,8,2,0,0,0)+struct.pack(">I",zlib.crc32(b"IHDR"+struct.pack(">IIBBBBB",w,h,8,2,0,0,0))&0xffffffff)+struct.pack(">I4s",len(zlib.compress(data)),b"IDAT")+zlib.compress(data)+struct.pack(">I",zlib.crc32(b"IDAT"+zlib.compress(data))&0xffffffff)+b"\x00\x00\x00\x00IEND\xaeB`\x82"; open("icon.png","wb").write(png)'
           python3 -c 'import textwrap; open("export_presets.cfg","w").write(textwrap.dedent("""\
           [preset.0]
 
@@ -65,7 +63,7 @@ jobs:
           export_filter="all_resources"
           include_filter=""
           exclude_filter=""
-          export_path="build/ios/CounterMine.xcodeproj"
+          export_path="build/CounterMine.ipa"
           encryption_include_filters=""
           encryption_exclude_filters=""
           encrypt_pck=false
@@ -73,55 +71,39 @@ jobs:
 
           [preset.0.options]
 
-          custom_template/debug=""
-          custom_template/release=""
           architectures/arm64=true
           application/app_store_team_id="ABCD123456"
-          application/provisioning_profile_uuid_debug=""
-          application/code_sign_identity_debug="Apple Development"
-          application/provisioning_profile_uuid_release=""
-          application/code_sign_identity_release="Apple Distribution"
-          application/export_method_debug=1
-          application/export_method_release=1
-          application/targeted_device_family=2
           application/bundle_identifier="com.countermine.game"
-          application/signature=""
           application/short_version="1.0"
           application/version="1.0"
-          application/copyright=""
-          application/min_ios_version="13.0"
-          icons/icon_1024x1024="res://icon.png"
-          storyboard/use_launch_screen_storyboard=true
-          capabilities/access_wifi=false
-          capabilities/push_notifications=false
-          capabilities/performance_gaming_tier=false
-          user_data/accessible_from_files_app=false
-          user_data/accessible_from_itunes_file_sharing=false
-          privacy/camera_usage_description=""
-          privacy/microphone_usage_description=""
-          privacy/photolibrary_usage_description=""
-          privacy/tracking_enabled=false
           """))'
+
           find . -maxdepth 3 -name "*.import" -delete
           rm -rf .godot
-          mkdir -p build/ios
-          godot --headless --editor --quit || true
-          godot --headless --export-debug "iOS" build/ios/CounterMine.xcodeproj
-
-      - name: Build Unsigned CounterMine.ipa
-        run: |
-          xcodebuild -project build/ios/CounterMine.xcodeproj \
-            -scheme CounterMine \
-            -configuration Release \
-            -sdk iphoneos \
-            -archivePath build/CounterMine.xcarchive \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            archive
-
           mkdir -p build/Payload
-          cp -r build/CounterMine.xcarchive/Products/Applications/CounterMine.app build/Payload/
+
+          godot --headless --editor --quit || true
+          godot --headless --export-pack "iOS" build/CounterMine.pck
+
+          TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
+          unzip -q "$TEMPLATE_DIR/iphone.zip" -d build/ios_tpl
+
+          APP_SRC=$(find build/ios_tpl -maxdepth 3 -name "*.app" | head -n 1)
+          cp -r "$APP_SRC" build/Payload/CounterMine.app
+
+          if [ -f build/Payload/CounterMine.app/godot_ios ]; then
+            mv build/Payload/CounterMine.app/godot_ios build/Payload/CounterMine.app/CounterMine
+          fi
+          chmod +x build/Payload/CounterMine.app/CounterMine
+
+          cp build/CounterMine.pck build/Payload/CounterMine.app/CounterMine.pck
+
+          PLIST="build/Payload/CounterMine.app/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable CounterMine" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.countermine.game" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName CounterMine" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName CounterMine" "$PLIST" || true
+
           cd build && zip -qr CounterMine.ipa Payload
 
       - name: Upload CounterMine IPA
