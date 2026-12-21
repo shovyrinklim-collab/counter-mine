@@ -37,7 +37,7 @@ jobs:
         run: |
           TARGET_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
           mkdir -p "$TARGET_DIR"
-          FOUND=$(find /Users -name "iphone.zip" 2>/dev/null | head -n 1)
+          FOUND=$(find /Users -name "ios.zip" 2>/dev/null | head -n 1)
           if [ -n "$FOUND" ]; then
             cp -r "$(dirname "$FOUND")/"* "$TARGET_DIR/"
           else
@@ -86,13 +86,14 @@ jobs:
           godot --headless --export-pack "iOS" build/CounterMine.pck
 
           TEMPLATE_DIR="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
-          unzip -q "$TEMPLATE_DIR/iphone.zip" -d build/ios_tpl
+          unzip -q "$TEMPLATE_DIR/ios.zip" -d build/ios_tpl
 
           APP_SRC=$(find build/ios_tpl -maxdepth 3 -name "*.app" | head -n 1)
           cp -r "$APP_SRC" build/Payload/CounterMine.app
 
-          if [ -f build/Payload/CounterMine.app/godot_ios ]; then
-            mv build/Payload/CounterMine.app/godot_ios build/Payload/CounterMine.app/CounterMine
+          EXEC_FILE=$(find build/Payload/CounterMine.app -maxdepth 1 -type f -perm +111 | head -n 1)
+          if [ -n "$EXEC_FILE" ] && [ "$(basename "$EXEC_FILE")" != "CounterMine" ]; then
+            mv "$EXEC_FILE" build/Payload/CounterMine.app/CounterMine
           fi
           chmod +x build/Payload/CounterMine.app/CounterMine
 
