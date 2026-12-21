@@ -38,58 +38,80 @@ jobs:
           printf '[preset.0]\n\nname="Pack"\nplatform="iOS"\nrunnable=true\nexport_filter="all_resources"\nexport_path="build/ios/CounterMine.pck"\n' > export_presets.cfg
           /Applications/Godot.app/Contents/MacOS/Godot --headless --export-pack "Pack" build/ios/CounterMine.pck
 
-      - name: Assemble Xcode Project and Build Unsigned IPA
+      - name: Generate Clean Xcode Project and Build Unsigned IPA
         run: |
           unzip -q "$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable/ios.zip" -d build/ios/template
-          cd build/ios/template
+          mkdir -p build/ios/app_src
 
-          # Копируем статическую библиотеку релиза Godot
-          cp libgodot.ios.release.xcframework/ios-arm64/libgodot.a godot_ios.a 2>/dev/null || \
-          cp $(find . -name "*release*.a" | head -n 1) godot_ios.a
+          # Берем оригинальные исходники точки входа iOS и библиотеку релиза из шаблона Godot
+          cp build/ios/template/godot_ios/main.m build/ios/app_src/
+          cp build/ios/template/libgodot.ios.release.xcframework/ios-arm64/libgodot.a build/ios/app_src/libgodot.a 2>/dev/null || \
+          cp $(find build/ios/template -name "*release*.a" | head -n 1) build/ios/app_src/libgodot.a
 
-          # Переименовываем папки и файлы шаблона godot_ios -> CounterMine
-          mv godot_ios CounterMine 2>/dev/null || true
-          mv godot_ios.xcodeproj CounterMine.xcodeproj 2>/dev/null || true
-          mv CounterMine/godot_ios-Info.plist CounterMine/CounterMine-Info.plist 2>/dev/null || true
+          # Создаем чистую заглушку C++ плагинов (без extern "C", как требовал линковщик в самом начале)
+          printf 'void godot_ios_plugins_initialize() {}\nvoid godot_ios_plugins_deinitialize() {}\n' > build/ios/app_src/dummy.cpp
 
-          # Заменяем шаблонные переменные Godot внутри project.pbxproj, схем и Info.plist
-          find . -type f \( -name "*.pbxproj" -o -name "*.xcscheme" -o -name "*.plist" -o -name "*.storyboard" -o -name "*.xcworkspacedata" \) -exec sed -i '' \
-            -e 's/\$binary/CounterMine/g' \
-            -e 's/\$name/CounterMine/g' \
-            -e 's/godot_ios/CounterMine/g' \
-            -e 's/\$bundle_identifier/com.countermine.game/g' \
-            -e 's/\$short_version/1.0/g' \
-            -e 's/\$version/1.0/g' \
-            -e 's/\$signature/CNTM/g' \
-            -e 's/\$min_version_arm64/13.0/g' \
-            -e 's/\$min_version/13.0/g' \
-            -e 's/\$targeted_device_family/1,2/g' \
-            -e 's/\$code_sign_identity_release//g' \
-            -e 's/\$code_sign_identity_debug//g' \
-            -e 's/\$team_id//g' \
-            -e 's/\$provisioning_profile_uuid_release//g' \
-            -e 's/\$provisioning_profile_uuid_debug//g' \
-            -e 's/\$pbx_embeded_bundles//g' \
-            -e 's/\$pbx_embeded_frameworks//g' \
-            -e 's/\$pbx_frameworks_build_phase//g' \
-            -e 's/\$pbx_frameworks_refs//g' \
-            -e 's/\$pbx_locale_file_reference//g' \
-            -e 's/\$pbx_locale_build_reference//g' \
-            -e 's/\$pbx_launch_screen_file_reference//g' \
-            -e 's/\$pbx_launch_screen_build_reference//g' \
-            -e 's/\$pbx_launch_screen_build_phase//g' \
-            -e 's/\$additional_pbx_files//g' \
-            -e 's/\$additional_pbx_frameworks_build//g' \
-            -e 's/\$additional_pbx_frameworks_refs//g' \
-            -e 's/\$additional_pbx_resources_build//g' \
-            -e 's/\$compiler_flags//g' \
-            -e 's/\$linker_flags//g' \
-            -e 's/\$default_build_config/Release/g' \
-            -e 's/\$valid_archs/arm64/g' \
-            -e 's/\$arch/arm64/g' \
-            {} +
+          # Устанавливаем xcodegen при необходимости и генерируем 100% валидный CounterMine.xcodeproj
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
 
-          # Компилируем приложение без подписи
+          cd build/ios/app_src
+          cat << 'EOF' > project.yml
+          name: CounterMine
+          options:
+            bundleIdPrefix: com.countermine
+          targets:
+            CounterMine:
+              type: application
+              platform: iOS
+              deploymentTarget: "13.0"
+              sources:
+                - main.m
+                - dummy.cpp
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.countermine.game
+                  PRODUCT_NAME: CounterMine
+                  TARGETED_DEVICE_FAMILY: "1,2"
+                  MARKETING_VERSION: "1.0"
+                  CURRENT_PROJECT_VERSION: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_CFBundleDisplayName: CounterMine
+                  INFOPLIST_KEY_UIRequiresFullScreen: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+                  ENABLE_BITCODE: NO
+                  OTHER_LDFLAGS:
+                    - "$(inherited)"
+                    - "-ObjC"
+                    - "$(SRCROOT)/libgodot.a"
+              dependencies:
+                - sdk: UIKit.framework
+                - sdk: Foundation.framework
+                - sdk: CoreGraphics.framework
+                - sdk: QuartzCore.framework
+                - sdk: OpenGLES.framework
+                - sdk: Metal.framework
+                - sdk: MetalKit.framework
+                - sdk: AudioToolbox.framework
+                - sdk: AVFoundation.framework
+                - sdk: CoreAudio.framework
+                - sdk: CoreMedia.framework
+                - sdk: CoreMotion.framework
+                - sdk: GameController.framework
+                - sdk: CoreHaptics.framework
+                - sdk: SystemConfiguration.framework
+                - sdk: Security.framework
+                - sdk: WebKit.framework
+                - sdk: CoreTelephony.framework
+                - sdk: StoreKit.framework
+                - sdk: MobileCoreServices.framework
+                - sdk: UniformTypeIdentifiers.framework
+                - sdk: libc++.tbd
+                - sdk: libz.tbd
+                - sdk: libiconv.tbd
+          EOF
+
+          xcodegen generate
+
           xcodebuild -project CounterMine.xcodeproj \
             -scheme CounterMine \
             -configuration Release \
