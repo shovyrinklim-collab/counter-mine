@@ -76,17 +76,13 @@ jobs:
           GODOT_LIB=$(find build/ios_tpl -path "*release*/ios-arm64/libgodot.a" | head -n 1)
           MVK_LIB=$(find build/ios_tpl -path "*/ios-arm64/libMoltenVK.a" | head -n 1)
 
-          cat << 'CPP' > build/ios_plugins_stub.cpp
-          extern "C" {
-          void godot_ios_plugins_initialize() {}
-          void godot_ios_plugins_deinitialize() {}
-          }
-          CPP
-
           SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
 
+          printf "void godot_ios_plugins_initialize(void) {}\nvoid godot_ios_plugins_deinitialize(void) {}\n" > build/ios_plugins_stub.c
+          clang -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 -c build/ios_plugins_stub.c -o build/ios_plugins_stub.o
+
           clang++ -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 \
-            -ObjC build/ios_plugins_stub.cpp "$GODOT_LIB" "$MVK_LIB" \
+            -ObjC build/ios_plugins_stub.o "$GODOT_LIB" "$MVK_LIB" \
             -framework Foundation -framework UIKit -framework CoreGraphics \
             -framework QuartzCore -framework OpenGLES -framework Metal \
             -framework MetalKit -framework MetalFX -framework IOSurface \
