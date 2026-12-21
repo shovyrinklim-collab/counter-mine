@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://dydk6a48k6x57"]
+
+[ext_resource type="Script" uid="uid://blhn3k7l85yvi" path="res://lobby.gd" id="1_tftiq"]
+[ext_resource type="PackedScene" uid="uid://b1iljl8d4gfus" path="res://csgo_terrorist_characters.glb" id="1_xrgmn"]
+[ext_resource type="PackedScene" uid="uid://cy5danbp1n564" path="res://rifle__ak-47_weapon_model_cs2.glb" id="2_2wvic"]
+[ext_resource type="Texture2D" uid="uid://vw6cwatwbvg0" path="res://IMG_1935.WEBP" id="3_2wvic"]
+
+[node name="Lobby" type="Node3D" unique_id=32223188]
+script = ExtResource("1_tftiq")
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=914566540]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.008088, 42.321255, 60.52069)
+visible = false
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=232964049]
+transform = Transform3D(1, 0, 0, 0, 0.70710677, 0.70710677, 0, -0.70710677, 0.70710677, 0, 0, 0)
+
+[node name="Sprite3D" type="Sprite3D" parent="." unique_id=627070633]
+transform = Transform3D(24.971697, 0, 0, 0, 18.195513, 0, 0, 0, 2.993016, -2.3270435, 50.660156, -23.652512)
+texture = ExtResource("3_2wvic")
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=985048608]
+
+[node name="Ak47Model" parent="." unique_id=521894883 instance=ExtResource("2_2wvic")]
+transform = Transform3D(0.23854637, -0.67705727, 39.99465, 0.18733265, 44.64366, 0.60538477, -39.00599, 0.21026915, 0.24749565, -6.0221024, 46.36353, 4.8279495)
+
+[node name="Sketchfab_Scene" parent="." unique_id=1659703291 instance=ExtResource("1_xrgmn")]
