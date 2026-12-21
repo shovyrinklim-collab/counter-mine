@@ -77,21 +77,26 @@ jobs:
           MVK_LIB=$(find build/ios_tpl -path "*/ios-arm64/libMoltenVK.a" | head -n 1)
           echo "Using: $GODOT_LIB and $MVK_LIB"
 
+          cat << 'CPP' > build/ios_plugins_stub.cpp
+          void godot_ios_plugins_initialize() {}
+          void godot_ios_plugins_deinitialize() {}
+          CPP
+
           SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
 
           clang++ -arch arm64 -isysroot "$SDK_PATH" -miphoneos-version-min=14.0 \
-            -ObjC -all_load "$GODOT_LIB" "$MVK_LIB" \
+            -ObjC build/ios_plugins_stub.cpp "$GODOT_LIB" "$MVK_LIB" \
             -framework Foundation -framework UIKit -framework CoreGraphics \
             -framework QuartzCore -framework OpenGLES -framework Metal \
-            -framework MetalKit -framework AudioToolbox -framework AVFoundation \
+            -framework MetalKit -framework MetalFX -framework IOSurface \
+            -framework AudioToolbox -framework AVFoundation -framework AVFAudio \
             -framework CoreAudio -framework CoreMotion -framework GameController \
             -framework CoreHaptics -framework CoreMedia -framework CoreVideo \
             -framework CoreText -framework Security -framework SystemConfiguration \
             -framework WebKit -framework StoreKit -framework CoreTelephony \
             -framework MediaPlayer -framework MobileCoreServices \
             -framework UniformTypeIdentifiers -framework CoreSpotlight \
-            -framework AuthenticationServices -framework AVFAudio \
-            -framework IOSurface \
+            -framework AuthenticationServices \
             -lz -liconv -licucore -lc++ \
             -o build/Payload/CounterMine.app/CounterMine
 
