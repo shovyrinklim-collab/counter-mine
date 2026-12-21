@@ -55,7 +55,6 @@ jobs:
 
           find build/ios/template -type f \( -name "*.m" -o -name "*.mm" -o -name "*.cpp" -o -name "*.h" \) ! -name "*dummy*" ! -name "*stub*" -exec cp {} build/ios/app_src/ \;
 
-          # Копируем libgodot.a и MoltenVK для ios-arm64
           LIB_A=$(find build/ios/template -path "*/ios-arm64/*" -path "*release*" -name "*.a" | head -n 1)
           echo "Using Godot library: $LIB_A"
           cp "$LIB_A" build/ios/app_src/libgodot.a
@@ -115,6 +114,8 @@ jobs:
                 - sdk: OpenGLES.framework
                 - sdk: Metal.framework
                 - sdk: MetalKit.framework
+                - sdk: MetalFX.framework
+                  weak: true
                 - sdk: AudioToolbox.framework
                 - sdk: AVFoundation.framework
                 - sdk: CoreAudio.framework
